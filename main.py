@@ -314,9 +314,13 @@ class MusicPlugin(Star):
             song_name(string): 歌曲名称或搜索关键词，可包含歌手名。
             platform(string): 音源标识或显示名称，例如 netease、netease_api、kuwo、qqmusic、kugou、kugou_api、soda、txqq、hgovo、neko、xunhuisi、apple。指定后仅使用该音源；留空按音源优先级回退。
             artist(string): 可选的指定歌手，填写后优先返回该歌手的匹配结果。
-            limit(integer): 返回的候选数量上限，默认 5，范围 1-20。
+            limit(number): 返回的候选数量上限，默认 5，范围 1-20。
         """
-        limit = max(1, min(int(limit or 5), 20))
+        try:
+            limit = int(float(limit or 5))
+        except (TypeError, ValueError):
+            limit = 5
+        limit = max(1, min(limit, 20))
         requested_platform = platform.strip()
         if requested_platform and not self.music_service.get_player(requested_platform):
             return f"音源「{requested_platform}」不可用"
