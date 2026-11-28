@@ -12,7 +12,7 @@ export function showAboutDialog({ t, showDialog, closeDialog }) {
   const projectCopy = document.createElement("span");
   projectCopy.className = "about-project-copy";
   const projectName = document.createElement("strong");
-  projectName.textContent = "astrbot_plugin_music";
+  projectName.textContent = "astrbot_plugin_music_plus";
   const projectSummary = document.createElement("span");
   projectSummary.textContent = t("aboutSummary");
   projectCopy.append(projectName, projectSummary);
@@ -62,9 +62,9 @@ export function showAboutDialog({ t, showDialog, closeDialog }) {
   appendSection(t("projectSection"), [
     {
       label: t("pluginSource"),
-      url: "https://github.com/Zhalslar/astrbot_plugin_music",
+      url: "https://github.com/yadelei114514/astrbot-plugin-music-plus",
     },
-    { label: t("maintainer"), url: "https://github.com/Zhalslar" },
+    { label: t("maintainer"), url: "https://github.com/yadelei114514" },
     {
       label: t("license"),
       url: "https://www.gnu.org/licenses/agpl-3.0.html",
@@ -96,8 +96,13 @@ export function showAboutDialog({ t, showDialog, closeDialog }) {
   ]);
   appendSection(t("contributorsSection"), [
     {
-      label: "Zhalslar",
+      label: "yadelei",
       detail: t("maintainerRole"),
+      url: "https://github.com/yadelei114514",
+    },
+    {
+      label: "Zhalslar",
+      detail: t("originalAuthorRole"),
       url: "https://github.com/Zhalslar",
     },
     {

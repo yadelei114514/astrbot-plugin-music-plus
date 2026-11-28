@@ -10,7 +10,7 @@ from .config import PluginConfig
 from .model import Song
 from .music_service import MusicService
 
-PLUGIN_NAME = "astrbot_plugin_music"
+PLUGIN_NAME = "astrbot_plugin_music_plus"
 
 
 class WebController:
