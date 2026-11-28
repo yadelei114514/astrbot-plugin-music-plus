@@ -18,7 +18,7 @@ _🎵 高性能多平台点歌插件 🎵_
 
 ## 🤝 插件介绍
 
-**聚合点歌 Plus**（`astrbot_plugin_music`）是一个 **高内聚、低耦合、可扩展** 的点歌插件，核心特性如下：
+`astrbot_plugin_music_plus`（聚合点歌 Plus）是一个 **高内聚、低耦合、可扩展** 的点歌插件，核心特性如下：
 
 - 🎧 多平台统一抽象（BaseMusicPlayer）
 - 🔁 多发送方式自动降级
@@ -52,7 +52,7 @@ _🎵 高性能多平台点歌插件 🎵_
 
 ## 📦 安装
 
-在 AstrBot 插件市场搜索 **聚合点歌**，或直接填入仓库地址安装：
+在 AstrBot 插件市场搜索 **聚合点歌 Plus**，或直接填入仓库地址安装：
 
 ```
 https://github.com/yadelei114514/astrbot-plugin-music-plus

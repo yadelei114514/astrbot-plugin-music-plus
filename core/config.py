@@ -204,7 +204,7 @@ class PluginConfig(ConfigNode):
     send_config: SendConfig
     players_template: list[dict[str, Any]]
 
-    _plugin_name: str = "astrbot_plugin_music"
+    _plugin_name: str = "astrbot_plugin_music_plus"
 
     def __init__(self, config: AstrBotConfig, context: Context):
         super().__init__(config)
