@@ -19,7 +19,7 @@ from .core.platform import BaseMusicPlayer
 from .core.public_api import MusicApi
 from .core.sender import MusicSender
 from .core.song_renderer import CardRenderer
-from .core.utils import parse_user_input
+from .core.utils import parse_mode_spec, parse_user_input
 from .core.web_controller import WebController
 
 
@@ -300,6 +300,53 @@ class MusicPlugin(Star):
         return "未找到匹配的歌曲或歌词"
 
     @filter.llm_tool()
+    async def search_music_by_name(
+        self,
+        event: AstrMessageEvent,
+        song_name: str,
+        platform: str = "",
+        artist: str = "",
+        limit: int = 5,
+    ):
+        """当用户想找歌（只想看候选、先不发送）时，按歌名搜索音乐并返回候选列表。
+
+        Args:
+            song_name(string): 歌曲名称或搜索关键词，可包含歌手名。
+            platform(string): 音源标识或显示名称，例如 netease、netease_api、kuwo、qqmusic、kugou、kugou_api、soda、txqq、hgovo、neko、xunhuisi、apple。指定后仅使用该音源；留空按音源优先级回退。
+            artist(string): 可选的指定歌手，填写后优先返回该歌手的匹配结果。
+            limit(integer): 返回的候选数量上限，默认 5，范围 1-20。
+        """
+        limit = max(1, min(int(limit or 5), 20))
+        requested_platform = platform.strip()
+        if requested_platform and not self.music_service.get_player(requested_platform):
+            return f"音源「{requested_platform}」不可用"
+        result = await self.music_service.search_songs(
+            song_name,
+            artist=artist,
+            platform=requested_platform,
+            fallback=not requested_platform,
+            require_match=False,
+        )
+        if not result.songs or result.player is None:
+            attempted = "、".join(result.attempted_sources) or "无可用音源"
+            return f"未搜索到《{song_name}》的候选歌曲；已尝试音源：{attempted}"
+        player = result.player
+        lines = [
+            f"音源：{player.platform.display_name}({player.platform.name})",
+            f"关键词：{song_name}"
+            + (f" / 歌手：{artist}" if artist else "")
+            + f"，共 {min(len(result.songs), limit)} 条候选：",
+        ]
+        for idx, song in enumerate(result.songs[:limit], 1):
+            duration = ""
+            if song.duration:
+                minutes, seconds = divmod(song.duration // 1000, 60)
+                duration = f" [{minutes}:{seconds:02d}]"
+            lines.append(f"{idx}. {song.name} - {song.artists or '未知歌手'}{duration}")
+        lines.append("如需播放，可再调用 play_song_by_name 指定歌名与歌手发送。")
+        return "\n".join(lines)
+
+    @filter.llm_tool()
     async def play_song_by_name(
         self,
         event: AstrMessageEvent,
@@ -307,26 +354,36 @@ class MusicPlugin(Star):
         platform: str = "",
         artist: str = "",
         send_mode: str = "",
+        send_modes: str = "",
+        parallel_mode: str = "",
     ):
         """当用户想听歌时，根据歌名（可含歌手）搜索并播放音乐。
 
         Args:
-            song_name(string): 歌曲名称或包含歌手的关键词
+            song_name(string): 歌曲名称或包含歌手的关键词。
             platform(string): 音源标识或显示名称，例如 netease、netease_api、kuwo、qqmusic、kugou、kugou_api、soda、txqq、hgovo、neko、xunhuisi、apple。指定后仅使用该音源；留空时按音源优先级回退。
             artist(string): 可选的指定歌手。填写后只接受歌手匹配的结果。
-            send_mode(string): 可选的本次发送方式，支持 native_card、ark_card、record_link、record_local、file_link、file_local、text, 默认留空使用用户自定义顺序。
+            send_mode(string): 可选的本次发送方式。支持 mp3（下载后转 mp3 文件）、mp3_local、mp3_link、voice/语音（语音条）、record_local、record_link、file_local、file_link、native_card、ark_card、text，以及多个用逗号或加号连接的组合，例如 "mp3,voice"。留空使用用户配置的发送顺序。
+            send_modes(string): 兼容旧参数，与 send_mode 含义相同，二选一填写即可。
+            parallel_mode(string): 可选，与 send_mode 并行发送的附加方式，例如 send_mode="voice"、parallel_mode="mp3" 会同时发出语音条和 mp3 文件。留空使用用户配置的并行方式。
         """
-        if send_mode and send_mode not in {
-            "native_card",
-            "ark_card",
-            "record_link",
-            "record_local",
-            "file_link",
-            "file_local",
-            "text",
-        }:
-            return f"不支持的发送方式：{send_mode}"
-        send_modes = [send_mode] if send_mode else self.cfg.real_send_modes
+        spec = (send_modes or send_mode or "").strip()
+        main_modes: list[str] = []
+        parallel_modes: list[str] | None = None
+        if spec:
+            main_modes, unknown = parse_mode_spec(spec)
+            if unknown:
+                return f"不支持的发送方式：{'、'.join(unknown)}"
+            if not main_modes:
+                main_modes = self.cfg.real_send_modes
+        if parallel_mode.strip():
+            if parallel_mode.strip().lower() in {"none", "off", "0", "不并行", "关闭"}:
+                parallel_modes = []
+            else:
+                parallel_modes, unknown = parse_mode_spec(parallel_mode)
+                if unknown:
+                    return f"不支持的并行发送方式：{'、'.join(unknown)}"
+        send_modes = main_modes or None
         if platform and not self.music_service.get_player(platform):
             return f"音源「{platform}」不可用；指定音源时不会自动回退"
         result = await self.music_service.search_songs(
@@ -344,7 +401,11 @@ class MusicPlugin(Star):
 
         platform_name = f"{selected_player.platform.display_name}（{selected_player.platform.name}）"
         sent, comment_sent = await self.sender.send_song(
-            event, selected_player, selected_song, modes=send_modes
+            event,
+            selected_player,
+            selected_song,
+            modes=send_modes,
+            parallel_modes=parallel_modes,
         )
         if not sent:
             return f"音源「{platform_name}」发送《{selected_song.name}》失败"

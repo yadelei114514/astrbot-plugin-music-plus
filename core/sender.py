@@ -7,6 +7,7 @@ import uuid
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import botpy.message
 from botpy.http import Route
@@ -38,12 +39,14 @@ from astrbot.core.platform.sources.qqofficial.qqofficial_platform_adapter import
 from astrbot.core.star.context import Context
 
 from .ark_card import ArkCard
+from .audio import audio_file_name, mp3_file_name, to_mp3
 from .config import PluginConfig
 from .lyrics_renderer import LyricsRenderer
 from .model import Song
 from .music_service import MusicService
 from .platform import BaseMusicPlayer
 from .song_renderer import CardRenderer
+from .utils import ALL_SEND_MODES, resolve_send_modes
 
 UNICODE_ESCAPE_PATTERN = re.compile(r"\\u([0-9a-fA-F]{4})")
 COMMENT_NOISE_PATTERN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]")
@@ -88,6 +91,8 @@ class MusicSender:
         self._selection_contexts: dict[str, dict[str, Any]] = {}
         self._selection_context_ids: dict[str, str] = {}
         self._interaction_clients: set[int] = set()
+        self._send_locks: dict[str, asyncio.Lock] = {}
+        self._download_locks: dict[tuple[int, str], asyncio.Lock] = {}
 
     async def close(self) -> None:
         """Release resources owned by the sender."""
@@ -598,6 +603,55 @@ class MusicSender:
             logger.error(f"File link send failed: {e_url}")
             return False
 
+    async def _send_mp3_link(
+        self, event: AstrMessageEvent, audio_url: str, file_name: str
+    ) -> bool:
+        """以 mp3 文件形式发送远程音频链接。
+
+        Args:
+            event: Message event receiving the file.
+            audio_url: Remote audio URL, sent without downloading.
+            file_name: Display name forced to end with .mp3.
+
+        Returns:
+            Whether the file message was accepted by the platform.
+        """
+        try:
+            seg = File(name=file_name, url=audio_url)
+            await event.send(event.chain_result([seg]))
+            return True
+        except Exception as e:
+            logger.error(f"mp3 链接发送失败: {e}")
+            return False
+
+    async def _send_mp3_local(
+        self, event: AstrMessageEvent, file_path: Path, file_name: str
+    ) -> bool:
+        """转码为 mp3 后以文件形式发送。
+
+        Args:
+            event: Message event receiving the file.
+            file_path: Downloaded audio file, possibly not mp3 yet.
+            file_name: Display name for the sent file.
+
+        Returns:
+            Whether the file message was accepted by the platform.
+        """
+        mp3_path = file_path
+        try:
+            mp3_path = await to_mp3(
+                file_path,
+                bitrate=self.cfg.send_config.mp3_bitrate or "192k",
+            )
+            if mp3_path.suffix.lower() != ".mp3":
+                logger.warning(f"【{file_name}】无法转为 mp3，按原始格式发送")
+            seg = File(name=file_name, file=str(mp3_path.resolve()))
+            await event.send(event.chain_result([seg]))
+            return True
+        except Exception as e:
+            logger.error(f"本地 mp3 发送失败: {e}")
+            return False
+
     async def _send_file_local(
         self, event: AstrMessageEvent, file_path: Path, file_name: str
     ) -> bool:
@@ -681,10 +735,200 @@ class MusicSender:
                 return platform == "aiocqhttp"
             case "record_link" | "record_local":
                 return platform not in self.cfg.send_config.record_unsupported
-            case "file_link" | "file_local":
+            case "file_link" | "file_local" | "mp3_link" | "mp3_local":
                 return platform not in self.cfg.send_config.file_unsupported
             case _:
                 return False
+
+    @staticmethod
+    def _normalize_modes(modes: list[str] | None) -> list[str]:
+        """Expand aliases such as ``mp3`` or ``语音`` into send mode keys.
+
+        Args:
+            modes: Configured or caller supplied mode labels.
+
+        Returns:
+            Known send mode keys in attempt order, without duplicates.
+        """
+        resolved: list[str] = []
+        for mode in modes or []:
+            for key in resolve_send_modes(mode) or (
+                [mode] if mode in ALL_SEND_MODES else []
+            ):
+                if key not in resolved:
+                    resolved.append(key)
+        return resolved
+
+    def _lock_for(self, event: AstrMessageEvent) -> asyncio.Lock:
+        """Return the send lock that serializes messages to one chat session.
+
+        Args:
+            event: Message event identifying the target session.
+
+        Returns:
+            A lock shared by every concurrent send to that session.
+        """
+        key = f"{event.unified_msg_origin}:{event.get_sender_id()}"
+        lock = self._send_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._send_locks[key] = lock
+        return lock
+
+    async def _dispatch_mode(
+        self,
+        event: AstrMessageEvent,
+        player: BaseMusicPlayer,
+        song: Song,
+        mode: str,
+        downloads: dict[str, Path | None] | None = None,
+    ) -> bool:
+        """Try one send mode and report whether the platform accepted it.
+
+        Args:
+            event: Message event receiving the song.
+            player: Source that provided the song.
+            song: Song to send, with audio metadata already resolved.
+            mode: Send mode key such as ``record_local`` or ``mp3_local``.
+            downloads: Per-call cache of downloaded audio files, keyed by quality.
+
+        Returns:
+            Whether this mode delivered the song.
+        """
+        if mode == "native_card" and not song.card_type:
+            logger.debug(
+                f"{player.platform.name} does not support card sending; skipping"
+            )
+            return False
+        if mode == "ark_card" and not (self.cfg.send_config.ark_key or "").strip():
+            logger.debug("Ark card API key is not configured; skipping")
+            return False
+        if not self._is_mode_supported(mode, event):
+            logger.debug(f"{mode} 不支持，跳过")
+            return False
+
+        async def download(quality: str | None) -> Path | None:
+            key = str(quality)
+            cache = downloads if downloads is not None else {}
+            lock = self._download_locks.setdefault(
+                (id(cache), key), asyncio.Lock()
+            )
+            async with lock:
+                if key not in cache:
+                    cache[key] = await player.download_audio(song, quality=quality)
+                return cache[key]
+
+        try:
+            # 先完成下载/转码等耗时准备，再在会话锁内发送，既并行准备又避免同会话并发发送。
+            if mode == "record_link":
+                if not song.audio_url:
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_record_link(event, song.audio_url)
+            if mode == "record_local":
+                file_path = await download("standard")
+                if not file_path:
+                    logger.error(f"【{song.name}】下载失败")
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_record_local(event, file_path)
+            if mode == "file_link":
+                if not song.audio_url:
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_file_link(
+                        event,
+                        song.audio_url,
+                        mp3_file_name(song.name or "", song.artists or ""),
+                    )
+            if mode == "file_local":
+                file_path = await download(
+                    getattr(player.platform_cfg, "quality", None)
+                )
+                if not file_path:
+                    logger.error(f"【{song.name}】下载失败")
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_file_local(
+                        event,
+                        file_path,
+                        audio_file_name(song.name or "", song.artists or "", file_path),
+                    )
+            if mode == "mp3_link":
+                url_suffix = Path(urlparse(song.audio_url or "").path).suffix.lower()
+                if song.audio_url and url_suffix == ".mp3":
+                    async with self._lock_for(event):
+                        return await self._send_mp3_link(
+                            event,
+                            song.audio_url,
+                            mp3_file_name(song.name or "", song.artists or ""),
+                        )
+                # 链接不是 mp3 时，下载并转码，保证发出的是真正的 mp3 文件
+                file_path = await download(
+                    getattr(player.platform_cfg, "quality", None)
+                )
+                if not file_path:
+                    logger.error(f"【{song.name}】下载失败")
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_mp3_local(
+                        event,
+                        file_path,
+                        mp3_file_name(song.name or "", song.artists or ""),
+                    )
+            if mode == "mp3_local":
+                file_path = await download(
+                    getattr(player.platform_cfg, "quality", None)
+                )
+                if not file_path:
+                    logger.error(f"【{song.name}】下载失败")
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_mp3_local(
+                        event,
+                        file_path,
+                        mp3_file_name(song.name or "", song.artists or ""),
+                    )
+            if mode == "text":
+                if not song.audio_url:
+                    return False
+                async with self._lock_for(event):
+                    return await self._send_text(event, song.audio_url)
+            sender = self._get_sender(mode)
+            if not sender:
+                return False
+            async with self._lock_for(event):
+                return bool(await sender(event, player, song))  # type: ignore[misc]
+        except Exception as e:
+            logger.error(f"{mode} 发送异常: {e}")
+            return False
+
+    async def _send_first_available(
+        self,
+        event: AstrMessageEvent,
+        player: BaseMusicPlayer,
+        song: Song,
+        modes: list[str],
+        downloads: dict[str, Path | None] | None = None,
+    ) -> bool:
+        """Send with the first mode that succeeds in the given chain.
+
+        Args:
+            event: Message event receiving the song.
+            player: Source that provided the song.
+            song: Song to send.
+            modes: Ordered send modes to attempt.
+            downloads: Per-call cache of downloaded audio files.
+
+        Returns:
+            Whether any mode in the chain delivered the song.
+        """
+        for mode in modes:
+            if await self._dispatch_mode(event, player, song, mode, downloads):
+                logger.debug(f"{mode} 发送成功")
+                return True
+            logger.debug(f"{mode} 发送失败，尝试下一种")
+        return False
 
     async def send_song(
         self,
@@ -692,10 +936,37 @@ class MusicSender:
         player: BaseMusicPlayer,
         song: Song,
         modes: list[str] | None = None,
+        parallel_modes: list[str] | None = None,
     ) -> tuple[bool, bool]:
+        """Send a song with optional parallel delivery channels.
+
+        Args:
+            event: Message event receiving the song.
+            player: Source that provided the song.
+            song: Song to send.
+            modes: Primary fallback chain; defaults to the configured chain.
+            parallel_modes: Extra chain sent at the same time as the primary
+                chain, e.g. voice plus mp3. Defaults to the configured chain.
+
+        Returns:
+            Whether the song was delivered and whether a comment was sent.
+        """
         target_modes = modes or self.cfg.real_send_modes
+        extra_modes = (
+            parallel_modes
+            if parallel_modes is not None
+            else self.cfg.real_parallel_send_modes
+        )
+        # 允许调用方传入 mp3 / 语音 这类别名，统一展开成真实发送方式。
+        target_modes = self._normalize_modes(target_modes)
+        extra_modes = [
+            mode
+            for mode in self._normalize_modes(extra_modes)
+            if mode not in target_modes
+        ]
         needs_audio = any(
-            m not in ("native_card", "ark_card", "text") for m in target_modes
+            m not in ("native_card", "ark_card", "text")
+            for m in (*target_modes, *extra_modes)
         )
 
         if not song.audio_url or not song.cover_url:
@@ -715,72 +986,20 @@ class MusicSender:
             f"{player.platform.display_name} -> {song.name}_{song.artists}"
             f"音频链接：{song.audio_url}, 封面链接：{song.cover_url}"
         )
-        sent = False
-        target_modes = modes if modes is not None else self.cfg.real_send_modes
-
-        for mode in target_modes:
-            if mode == "native_card" and not song.card_type:
-                logger.debug(
-                    f"{player.platform.name} does not support card sending; skipping"
-                )
-                continue
-            if mode == "ark_card" and not (self.cfg.send_config.ark_key or "").strip():
-                logger.debug("Ark card API key is not configured; skipping")
-                continue
-            if not self._is_mode_supported(mode, event):
-                logger.debug(f"{mode} 不支持，跳过")
-                continue
-
-            try:
-                if mode == "record_link":
-                    ok = bool(song.audio_url) and await self._send_record_link(
-                        event, song.audio_url
-                    )
-                elif mode == "record_local":
-                    file_path = await player.download_audio(song, quality="standard")
-                    if not file_path:
-                        logger.error(f"【{song.name}】下载失败")
-                        ok = False
-                    else:
-                        ok = await self._send_record_local(event, file_path)
-                elif mode == "file_link":
-                    ok = bool(song.audio_url) and await self._send_file_link(
-                        event,
-                        song.audio_url,
-                        f"{song.name}_{song.artists}.mp3",
-                    )
-                elif mode == "file_local":
-                    file_path = await player.download_audio(
-                        song, quality=getattr(player.platform_cfg, "quality", None)
-                    )
-                    if not file_path:
-                        logger.error(f"【{song.name}】下载失败")
-                        ok = False
-                    else:
-                        ok = await self._send_file_local(
-                            event,
-                            file_path,
-                            f"{song.name}_{song.artists}{file_path.suffix}",
-                        )
-                elif mode == "text":
-                    ok = bool(song.audio_url) and await self._send_text(
-                        event, song.audio_url
-                    )
-                else:
-                    sender = self._get_sender(mode)
-                    if not sender:
-                        continue
-                    ok = await sender(event, player, song) # type: ignore
-            except Exception as e:
-                logger.error(f"{mode} 发送异常: {e}")
-                ok = False
-
-            if ok:
-                logger.debug(f"{mode} 发送成功")
-                sent = True
-                break
-            else:
-                logger.debug(f"{mode} 发送失败，尝试下一种")
+        downloads: dict[str, Path | None] = {}
+        if extra_modes:
+            logger.debug(f"并行发送方式：{target_modes} + {extra_modes}")
+            results = await asyncio.gather(
+                self._send_first_available(
+                    event, player, song, target_modes, downloads
+                ),
+                self._send_first_available(event, player, song, extra_modes, downloads),
+            )
+            sent = any(results)
+        else:
+            sent = await self._send_first_available(
+                event, player, song, target_modes, downloads
+            )
 
         if not sent:
             await event.send(event.plain_result("歌曲发送失败"))
@@ -812,6 +1031,7 @@ class MusicSender:
         url: str | None = None,
         name: str = "",
         artist: str = "",
+        modes: list[str] | None = None,
     ) -> bool:
         """Send an existing audio resource through the configured fallback chain.
 
@@ -821,6 +1041,7 @@ class MusicSender:
             url: Publicly accessible audio URL.
             name: Display name used for file messages.
             artist: Optional artist used for file messages.
+            modes: Send modes to try in order; defaults to the configured chain.
 
         Returns:
             Whether one compatible send mode succeeded.
@@ -835,13 +1056,16 @@ class MusicSender:
         if file_path is None and not audio_url:
             raise ValueError("A local audio path or public URL is required")
 
-        base_name = "_".join(part for part in (name.strip(), artist.strip()) if part)
+        base_name = "_".join(
+            part.strip() for part in (name.strip(), artist.strip()) if part.strip()
+        )
         if not base_name:
             base_name = file_path.stem if file_path is not None else "audio"
         suffix = file_path.suffix if file_path is not None else ".mp3"
         file_name = f"{base_name}{suffix}"
+        mp3_name = mp3_file_name(name, artist)
 
-        for mode in self.cfg.real_send_modes:
+        for mode in self._normalize_modes(modes or self.cfg.real_send_modes):
             if not self._is_mode_supported(mode, event):
                 logger.debug(f"{mode} is unsupported on this platform; skipping")
                 continue
@@ -854,6 +1078,10 @@ class MusicSender:
                     sent = await self._send_file_local(event, file_path, file_name)
                 elif mode == "file_link" and audio_url:
                     sent = await self._send_file_link(event, audio_url, file_name)
+                elif mode == "mp3_local" and file_path is not None:
+                    sent = await self._send_mp3_local(event, file_path, mp3_name)
+                elif mode == "mp3_link" and audio_url:
+                    sent = await self._send_mp3_link(event, audio_url, mp3_name)
                 elif mode == "text" and audio_url:
                     sent = await self._send_text(event, audio_url)
                 else:

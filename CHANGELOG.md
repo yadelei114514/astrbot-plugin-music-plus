@@ -1,5 +1,14 @@
 # 更新日志
 
+## v3.7.0
+
+- 新增音乐搜索 LLM 工具 `search_music_by_name`：只返回候选列表（序号/歌名/歌手/时长/音源），不发送音频，便于模型先找歌再决定播放。
+- 新增 mp3 发送方式 `mp3_local` / `mp3_link`：`mp3_local` 下载后经 ffmpeg 转码为 mp3 文件再发送，`mp3_link` 在链接本身为 mp3 时直发，否则自动降级为下载转码。
+- 新增并行发送配置 `parallel_send_modes`：与主发送链同时发出，例如「本地语音 + 本地mp3」会并行发出一条语音条和一个 mp3 文件；下载与转码并行执行并复用同一份缓存。
+- `play_song_by_name` 新增 `send_modes` / `parallel_mode` 参数，支持 `mp3`、`voice`、`mp3,voice` 等别名与组合；`parallel_mode` 传 `none` 可临时关闭并行。
+- 点歌命令支持 mp3 模式与组合写法，如 `点歌 青花 1 mp3,语音`，模式数字扩展至 1~9。
+- 新增配置项 `mp3_bitrate`（mp3 转码码率）与 `parallel_send_modes`（并行发送方式）。
+
 ## v3.6.2
 
 - 插件显示名由「点歌插件」改为「聚合点歌」。

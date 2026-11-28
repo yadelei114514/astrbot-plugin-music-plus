@@ -16,6 +16,8 @@ from astrbot.core.utils.astrbot_path import (
     get_astrbot_temp_path,
 )
 
+from .utils import ALL_SEND_MODES, normalize_mode_key
+
 
 class ConfigNode:
     _SCHEMA_CACHE: dict[type, dict[str, type]] = {}
@@ -186,10 +188,12 @@ class SearchConfig(ConfigNode):
 
 class SendConfig(ConfigNode):
     send_modes: list[str]
+    parallel_send_modes: list[str]
     onebot_direct_audio: bool
     ark_key: str
     record_unsupported: list[str]
     file_unsupported: list[str]
+    mp3_bitrate: str
     enable_comments: bool
     enable_lyrics: bool
     return_play_song_result: bool
@@ -221,6 +225,11 @@ class PluginConfig(ConfigNode):
         ]
         self._send_modes = [
             m.split("(", 1)[0].strip() for m in self.send_config.send_modes
+        ]
+        self._parallel_send_modes = [
+            normalize_mode_key(m)
+            for m in (self.send_config.parallel_send_modes or [])
+            if normalize_mode_key(m) in ALL_SEND_MODES
         ]
         if not self.players_template:
             try:
@@ -301,6 +310,10 @@ class PluginConfig(ConfigNode):
     @property
     def real_send_modes(self) -> list[str]:
         return self._send_modes
+
+    @property
+    def real_parallel_send_modes(self) -> list[str]:
+        return self._parallel_send_modes
 
     @property
     def real_song_limit(self) -> int:
