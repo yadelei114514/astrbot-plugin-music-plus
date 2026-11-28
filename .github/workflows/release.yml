@@ -29,19 +29,19 @@ jobs:
           VERSION=$(sed -n 's/^version:[[:space:]]*\([^[:space:]]*\).*/\1/p' metadata.yaml | tr -d '\r')
           [ -n "$VERSION" ] || VERSION="${GITHUB_REF_NAME}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "zip=astrbot_plugin_music_plus-${VERSION}.zip" >> "$GITHUB_OUTPUT"
+          echo "zip=astrbot_plugin_music-${VERSION}.zip" >> "$GITHUB_OUTPUT"
           echo "打包版本：$VERSION"
 
       - name: Package plugin
         run: |
-          # 仓库根目录即插件目录，先按插件名建暂存目录再打包，保证包内根为 astrbot_plugin_music_plus/
+          # 仓库根目录即插件目录，先按插件名建暂存目录再打包，保证包内根目录与 metadata.name 一致
           STAGE="$RUNNER_TEMP/stage"
           rm -rf "$STAGE"
-          mkdir -p "$STAGE/astrbot_plugin_music_plus"
+          mkdir -p "$STAGE/astrbot_plugin_music"
           rsync -a --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
-            ./ "$STAGE/astrbot_plugin_music_plus/"
+            ./ "$STAGE/astrbot_plugin_music/"
           cd "$STAGE"
-          zip -r -q "$GITHUB_WORKSPACE/${{ steps.meta.outputs.zip }}" astrbot_plugin_music_plus
+          zip -r -q "$GITHUB_WORKSPACE/${{ steps.meta.outputs.zip }}" astrbot_plugin_music
           cd "$GITHUB_WORKSPACE"
           ls -lh "${{ steps.meta.outputs.zip }}"
           unzip -l "${{ steps.meta.outputs.zip }}" | tail -2

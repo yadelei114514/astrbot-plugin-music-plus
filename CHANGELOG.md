@@ -1,5 +1,14 @@
 # 更新日志
 
+## v3.8.0
+
+- 仓库迁移至 `yadelei114514/astrbot-plugin-music-plus`，显示名改为「聚合点歌 Plus」。
+- `metadata.name` 保持 `astrbot_plugin_music`：AstrBot 以 metadata.name 推导安装目录名，改名会导致「更换插件源」校验失败。
+- 数据目录沿用 `astrbot_plugin_music`，升级后播放历史、收藏、歌单无需迁移。
+- Web 路由前缀改为 `astrbot_plugin_music_plus`，可与旧版并存而不冲突。
+- 插件目录改为按模块位置推导，仓库目录名带连字符时也能正确找到字体与模板。
+- 关于页维护者改为 yadelei，原项目作者 Zhalslar 保留为「原项目作者」署名（遵循 AGPL 协议）。
+
 ## v3.7.0
 
 - 新增音乐搜索 LLM 工具 `search_music_by_name`：只返回候选列表（序号/歌名/歌手/时长/音源），不发送音频，便于模型先找歌再决定播放。

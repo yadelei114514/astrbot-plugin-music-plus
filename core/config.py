@@ -12,7 +12,6 @@ from astrbot.core.config.astrbot_config import AstrBotConfig
 from astrbot.core.star.context import Context
 from astrbot.core.utils.astrbot_path import (
     get_astrbot_plugin_data_path,
-    get_astrbot_plugin_path,
     get_astrbot_temp_path,
 )
 
@@ -205,12 +204,14 @@ class PluginConfig(ConfigNode):
     send_config: SendConfig
     players_template: list[dict[str, Any]]
 
-    _plugin_name: str = "astrbot_plugin_music_plus"
+    _plugin_name: str = "astrbot_plugin_music"
 
     def __init__(self, config: AstrBotConfig, context: Context):
         super().__init__(config)
         self.context = context
-        self.plugin_dir = Path(get_astrbot_plugin_path()) / self._plugin_name
+        # 以模块自身位置推导插件目录，避免仓库目录名（如 astrbot-plugin-music-plus）
+        # 与插件名不一致时找不到字体、模板等资源。
+        self.plugin_dir = Path(__file__).resolve().parent.parent
         self.default_template_file = self.plugin_dir / "default_template.json"
         self.font_path = self.plugin_dir / "fonts" / "simhei.ttf"
         self.temp_dir = Path(get_astrbot_temp_path())
