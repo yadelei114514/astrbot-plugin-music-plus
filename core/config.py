@@ -256,12 +256,16 @@ class PluginConfig(ConfigNode):
         self._players = MusicPlayerConfig(self.players_template)
 
     def _migrate_legacy_send_modes(self) -> bool:
-        """Migrate legacy 'card' send mode to 'native_card'."""
+        """Migrate legacy send modes and move cards behind audio modes.
+
+        Returns:
+            Whether the stored send mode list changed.
+        """
         raw_modes = self.send_config.send_modes
         if not raw_modes:
             return False
         changed = False
-        new_modes = []
+        new_modes: list[str] = []
         for mode in raw_modes:
             prefix = mode.split("(", 1)[0].strip()
             if prefix == "card":
@@ -269,6 +273,21 @@ class PluginConfig(ConfigNode):
                 changed = True
             else:
                 new_modes.append(mode)
+
+        # 卡片排在音频方式之前时会抢占发送，导致语音/mp3 永远轮不到，
+        # 因此把卡片类方式统一挪到链尾，保持其余顺序不变。
+        card_prefixes = {"native_card", "ark_card"}
+        audio_modes = [
+            m for m in new_modes if m.split("(", 1)[0].strip() not in card_prefixes
+        ]
+        card_modes = [
+            m for m in new_modes if m.split("(", 1)[0].strip() in card_prefixes
+        ]
+        if card_modes and audio_modes != new_modes[: len(audio_modes)]:
+            new_modes = audio_modes + card_modes
+            changed = True
+            logger.info("[music] 卡片发送方式已移动到发送链末尾，避免抢占语音/mp3")
+
         if changed:
             self.send_config.send_modes = new_modes
             logger.info("[music] Migrated legacy 'card' send mode to 'native_card'")

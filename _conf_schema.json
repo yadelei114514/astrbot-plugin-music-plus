@@ -74,31 +74,26 @@
         "items": {
             "send_modes": {
                 "description": "发送模式",
-                "hint": "主发送链：按列表顺序尝试，失败自动换下一种。mp3_local 会下载并转码为 mp3 文件；record_local 发送语音条。可与下方的并行发送方式同时使用。",
+                "hint": "主发送链：按列表顺序尝试，第一个成功即停止。mp3_local 下载并转码为 mp3 文件发送，record_local 发语音条。想同时发语音和 mp3 请配置下方「并行发送方式」。",
                 "type": "list",
                 "options": [
+                    "mp3_local(本地mp3)",
+                    "mp3_link(mp3链接)",
+                    "record_local(本地语音)",
+                    "record_link(语音链接)",
+                    "file_local(本地文件)",
+                    "file_link(文件链接)",
                     "native_card(原生卡片)",
                     "ark_card(签名卡片)",
-                    "record_link(语音链接)",
-                    "record_local(本地语音)",
-                    "file_link(文件链接)",
-                    "file_local(本地文件)",
-                    "mp3_link(mp3链接)",
-                    "mp3_local(本地mp3)",
                     "text(文本模式)"
                 ],
                 "default": [
-                    "ark_card(签名卡片)",
-                    "record_local(本地语音)",
-                    "record_link(语音链接)",
-                    "file_local(本地文件)",
-                    "file_link(文件链接)",
-                    "text(文本模式)"
+                    "mp3_local(本地mp3)"
                 ]
             },
             "parallel_send_modes": {
                 "description": "并行发送方式",
-                "hint": "与主发送链同时发送的附加方式，例如同时配置 本地语音 和 本地mp3，则一条语音条和一个 mp3 文件并行发出。留空表示不并行发送。",
+                "hint": "与主发送链同时发出的附加方式，例如主链配「本地语音」、并行配「本地mp3」，则语音条和 mp3 文件并行发出。留空表示不并行。",
                 "type": "list",
                 "options": [
                     "record_local(本地语音)",
@@ -111,7 +106,9 @@
                     "ark_card(签名卡片)",
                     "text(文本模式)"
                 ],
-                "default": []
+                "default": [
+                    "record_local(本地语音)"
+                ]
             },
             "mp3_bitrate": {
                 "description": "mp3 转码码率",
