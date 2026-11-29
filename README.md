@@ -2,9 +2,9 @@
 
 ![:name](https://count.getloli.com/@astrbot_plugin_music_plus?name=astrbot_plugin_music_plus&theme=minecraft&padding=6&offset=0&align=top&scale=1&pixelated=1&darkmode=auto)
 
-# 聚合点歌
+# 聚合点歌 Plus
 
-_🎵 高性能多平台点歌插件 🎵_
+_🎵 高性能多平台点歌插件，支持 AI 搜索、语音与 mp3 并行发送 🎵_
 
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -12,7 +12,7 @@ _🎵 高性能多平台点歌插件 🎵_
 
 </div>
 
-> 由于聚合点歌 v3.0.0+ 进行了大重构，配置结构做了破坏性更新，如果从旧版本更新到新版本时配置报错，请先卸载插件并勾选同时删除键插件配置文件，再重新安装即可。
+> 由于聚合点歌 Plus v3.8.0 进行了大重构，配置结构做了破坏性更新，如果从旧版本更新到新版本时配置报错，请先卸载插件并勾选同时删除键插件配置文件，再重新安装即可。
 
 ---
 
@@ -144,12 +144,13 @@ https://github.com/yadelei114514/astrbot-plugin-music-plus
 
 ## 📌 注意事项
 
-- 想第一时间得到反馈的可以来作者的插件反馈群（QQ群）：460973561（不点star不给进）
+- 想第一时间得到反馈的，欢迎在 [仓库提交 Issue](https://github.com/yadelei114514/astrbot-plugin-music-plus/issues)，或在仓库 Star 支持一下
 - QQ 官方机器人请注意：安装本插件后需要重启一遍 bot, 让按钮补丁打进官机适配器里后， 才能正常使用按钮模式点歌。如果按钮仍无法使用，推荐安装 piexian 开发的 [QQ 官方机器人补丁插件](https://github.com/piexian/astrbot_plugin_qqoffice_expand) （安装完后也要重启 bot）
 - 发卡片需签名：如果想在 QQ 用音乐卡片听音乐。需前往 [apii.xianyuw.cn](https://apii.xianyuw.cn) ，注册账后，从用户中心复制 API 令牌填在插件的发歌配置里，填完即可让 bot 发音乐卡片（你也不想听语音条的全损音质吧~）
  
 ## 🎉 致谢
 
+- 本项目基于 [Zhalstar/astrbot_plugin_music](https://github.com/Zhalstar/astrbot_plugin_music) 二次开发，遵循 AGPL-3.0 协议，感谢原作者 [Zhalslar](https://github.com/Zhalslar) 的开源工作。
 - 本程序由 [Neko歌姬计划 API](https://github.com/FantasyNetworkCN/NekoMusic) 提供技术支持；[API 文档](https://github.com/FantasyNetworkCN/NekoMusicDocs)。
 - 感谢网易云音乐第三方 Node.js API 项目：[api-enhanced](https://github.com/neteasecloudmusicapienhanced/api-enhanced), 其支持丰富的音乐相关接口，适合自建服务、二次开发和多平台部署。
 - 感谢酷狗音乐第三方 Node.js API 项目：[KuGouMusic API](https://github.com/MakcRe/KuGouMusicApi)，同样支持丰富的音乐相关接口，适合自建服务、二次开发和多平台部署。
