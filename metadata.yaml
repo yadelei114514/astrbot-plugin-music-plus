@@ -1,7 +1,49 @@
 name: astrbot_plugin_music_plus
 display_name: 聚合点歌 Plus
 desc: 高性能低耦合的点歌插件, 支持AI点歌、卡片播放、语音播放、热评、歌词、歌单、多音源、无需VIP
-help: 略
+help: |
+  点歌 <歌名> [序号] [发送方式]：按音源优先级搜索并发送。序号选第几首，发送方式可选 mp3、语音、文件、卡片、文本，或用逗号/加号组合，例如「点歌 青花 1 mp3,语音」。
+  网易点歌 / QQ点歌 / 酷狗点歌 / 酷我点歌 / 汽水点歌 / Neko点歌 / 苹果点歌 <歌名>：指定单一音源点歌，不跨源回退。
+  盒盖点歌 <歌名>：使用盒盖 API 聚合音源及其默认子音源。
+  查歌词 <歌名> [-歌手] [-音源]：查询并发送歌词图片。
+  一起听：发送听歌房链接。
+  登录Q音 / 登录酷狗：管理员扫码登录对应音源，登录后可获取更高音质。
+  发送方式数字快捷：1原生卡片 2签名卡片 3语音链接 4本地语音 5文件链接 6本地文件 7文本 8mp3链接 9本地mp3。
+  LLM 工具：search_music_by_name 搜索返回候选不发送；play_song_by_name 搜索并发送，支持 send_mode 与 parallel_mode 实现语音与 mp3 并行；query_lyrics_by_name 搜索并发送歌词。
 version: v3.8.0
 author: yadelei
 repo: https://github.com/yadelei114514/astrbot-plugin-music-plus
+
+# 支持的平台适配器 ID（对应 AstrBot ADAPTER_NAME_2_TYPE 的 key）
+# aiocqhttp / qq_official 额外支持音乐卡片与按钮选歌；其余平台使用语音、mp3 文件或文本发送
+support_platforms:
+  - aiocqhttp
+  - qq_official
+  - qq_official_webhook
+  - telegram
+  - discord
+  - slack
+  - lark
+  - dingtalk
+  - wecom
+  - wecom_ai_bot
+  - kook
+  - satori
+  - matrix
+  - misskey
+  - line
+  - mattermost
+  - webchat
+
+# 标签，用于插件市场检索
+tags:
+  - 点歌
+  - 音乐
+  - 网易云
+  - QQ音乐
+  - 酷狗
+  - 酷我
+  - 语音
+  - mp3
+  - 多音源
+  - LLM工具
