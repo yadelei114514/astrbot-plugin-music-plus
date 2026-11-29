@@ -14,6 +14,13 @@ version: v3.8.0
 author: yadelei
 repo: https://github.com/yadelei114514/astrbot-plugin-music-plus
 
+# 要求 AstrBot 版本范围（PEP 440，不加 v 前缀）
+# 插件使用了 llm_tool、register_web_api、views 与 metadata 扩展字段
+astrbot_version: ">=4.16,<5"
+
+# 插件市场分类：ai_tools / entertainment / productivity / integrations / utilities / other
+category: entertainment
+
 # 支持的平台适配器 ID（对应 AstrBot ADAPTER_NAME_2_TYPE 的 key）
 # aiocqhttp / qq_official 额外支持音乐卡片与按钮选歌；其余平台使用语音、mp3 文件或文本发送
 support_platforms:

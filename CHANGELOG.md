@@ -6,7 +6,7 @@
 - 插件 id、数据目录、Web 路由前缀、i18n 文案、关于页与 CI 打包目录统一更名。
 - 属于全新插件：安装前请卸载旧版 `astrbot_plugin_music`，旧配置与数据需手动迁移。
 - 插件目录改为按模块位置推导，仓库目录名带连字符时也能正确找到字体与模板。
-- metadata 补充 `support_platforms`（17 个平台适配器 ID）、`tags`（市场检索标签）与 `help`（完整指令行为说明）。
+- metadata 补充 `support_platforms`（17 个平台适配器 ID）、`tags`（市场检索标签）、`help`（完整指令行为说明）、`astrbot_version`（>=4.16,<5）与 `category`（entertainment）。
 - 关于页维护者改为 yadelei，原项目作者 Zhalslar 保留为「原项目作者」署名（遵循 AGPL 协议）。
 
 ## v3.7.0
